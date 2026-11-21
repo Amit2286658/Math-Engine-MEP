@@ -92,6 +92,18 @@
       "size": 46333
     },
     {
+      "file": "memory.math",
+      "modules": [
+        "memory"
+      ],
+      "deps": [
+        "arith",
+        "string"
+      ],
+      "sha256": "ba2ede9794f509e43d2005f13f4b8e13ab0b0ede254445eaa9e1f5a144455522",
+      "size": 19856
+    },
+    {
       "file": "number_names.math",
       "modules": [
         "numname"
