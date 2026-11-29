@@ -11,11 +11,11 @@
 #   real_change("USD", "INR", 2015, 1, 2026, 10)  -> real appreciation of USD vs INR
 #   real_change_pct(...)                          -> the same result in percent
 #   real_value(1000, "USD", 2015, 1, 2026, 10)    -> Jan 2015 money in Oct 2026 money
-#   convert_real(1000, "USD", 2015, 1, "INR", 2026, 10)
+#   convert_fx(1000, "USD", 2015, 1, "INR", 2026, 10)
 #                                                 -> Jan 2015 USD converted to Oct 2026 INR,
 #                                                    inflation-adjusted on both sides
 #
-# The host app supplies the monthly IMF CPI index series (with World Bank annual
+# The host app supplies the monthly BIS CPI index series (with World Bank annual
 # fallback when an economy is absent) and backs the single `@cpi_ratio(currency,
 # from_period, to_period)` extern. Periods are either a 4-digit calendar year
 # (`2015`) or a packed 6-digit year-month (`YYYY*100 + MM`, e.g. `201501`). The
@@ -207,18 +207,18 @@ real_value(amount, currency:str, from_year:real, from_month:real, to_year:real, 
 # 4. Inflation-adjusted cross-currency conversion
 # ==============================================================================
 
-# @desc Converts an amount of `from_currency` in `from_year` into `to_currency` in `to_year`, adjusted for inflation in both economies (relative PPP). Formula: convert_real(amount, from, y0, to, y1) = amount * rate(from, to) * (CPI_to(y1)/CPI_to(latest)) / (CPI_from(y0)/CPI_from(latest)), where `latest` is the host's newest CPI observation (the reference period of the live exchange rate).
+# @desc Converts an amount of `from_currency` in `from_year` into `to_currency` in `to_year`, adjusted for inflation in both economies (relative PPP). Formula: convert_fx(amount, from, y0, to, y1) = amount * rate(from, to) * (CPI_to(y1)/CPI_to(latest)) / (CPI_from(y0)/CPI_from(latest)), where `latest` is the host's newest CPI observation (the reference period of the live exchange rate).
 # @param amount: real — Amount in `from_currency` at `from_year`
 # @param from_currency: str — ISO 4217 source currency code (e.g. `"USD"`)
 # @param from_year: real — Whole calendar year the amount belongs to
 # @param to_currency: str — ISO 4217 target currency code (e.g. `"INR"`)
 # @param to_year: real — Whole calendar year to express the result in
 # @return real — Equivalent amount in `to_currency` at `to_year`, with both sides adjusted for inflation
-convert_real(amount, from_currency:str, from_year:real, to_currency:str, to_year:real) -> real = {
+convert_fx(amount, from_currency:str, from_year:real, to_currency:str, to_year:real) -> real = {
     y0 := round(from_year)
     y1 := round(to_year)
     if (y0 != from_year || y1 != to_year) {
-        error("convert_real(): years must be whole calendar years")
+        error("convert_fx(): years must be whole calendar years")
     }
     # g(c, y) = CPI(c, y) / CPI(c, latest). The host snaps the sentinel 9999 to its
     # newest reported observation, so `1 / cpi_factor(c, y, 9999)` is exactly that ratio.
@@ -229,7 +229,7 @@ convert_real(amount, from_currency:str, from_year:real, to_currency:str, to_year
     if (from_currency != to_currency) {
         rate = @currency_convert(from_currency, to_currency, 1)
         if (rate != rate || rate <= 0) {
-            error("convert_real(): exchange rate unavailable for '" + from_currency + "' -> '" + to_currency + "'")
+            error("convert_fx(): exchange rate unavailable for '" + from_currency + "' -> '" + to_currency + "'")
         }
     }
     # Relative PPP: the real exchange rate is constant, so restate the live rate at
@@ -246,16 +246,16 @@ convert_real(amount, from_currency:str, from_year:real, to_currency:str, to_year
 # @param to_year: real — Target calendar year
 # @param to_month: real — Target month (1–12)
 # @return real — Equivalent amount in `to_currency` at `(to_year, to_month)`, with both sides adjusted for inflation
-convert_real(amount, from_currency:str, from_year:real, from_month:real, to_currency:str, to_year:real, to_month:real) -> real = {
+convert_fx(amount, from_currency:str, from_year:real, from_month:real, to_currency:str, to_year:real, to_month:real) -> real = {
     y0 := round(from_year)
     m0 := round(from_month)
     y1 := round(to_year)
     m1 := round(to_month)
     if (y0 != from_year || y1 != to_year) {
-        error("convert_real(): years must be whole calendar years")
+        error("convert_fx(): years must be whole calendar years")
     }
     if (m0 != from_month || m1 != to_month || m0 < 1 || m0 > 12 || m1 < 1 || m1 > 12) {
-        error("convert_real(): months must be whole integers between 1 and 12")
+        error("convert_fx(): months must be whole integers between 1 and 12")
     }
     g_from := 1 / cpi_factor(from_currency, y0, m0, 9999, 12)
     g_to := 1 / cpi_factor(to_currency, y1, m1, 9999, 12)
@@ -263,7 +263,7 @@ convert_real(amount, from_currency:str, from_year:real, from_month:real, to_curr
     if (from_currency != to_currency) {
         rate = @currency_convert(from_currency, to_currency, 1)
         if (rate != rate || rate <= 0) {
-            error("convert_real(): exchange rate unavailable for '" + from_currency + "' -> '" + to_currency + "'")
+            error("convert_fx(): exchange rate unavailable for '" + from_currency + "' -> '" + to_currency + "'")
         }
     }
     amount * rate * g_to / g_from

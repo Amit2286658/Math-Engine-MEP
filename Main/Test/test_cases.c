@@ -439,8 +439,23 @@ static const CpiPoint g_cpi_points[] = {
     { "GBP", 2015, 100.0 }, { "GBP", 2025, 128.0 },
 };
 
+/* Monthly points use the packed `YYYYMM` period the app sends for month-precision
+ * calls. Kept separate from the annual table so the 5-arg expectations above are
+ * unchanged while the 7-arg overload gets real month-level snapping. */
+typedef struct {
+    const char *ccy;
+    int         ym;      /* year * 100 + month */
+    double      index;
+} CpiMonthPoint;
+
+static const CpiMonthPoint g_cpi_months[] = {
+    { "USD", 201501, 100.0 }, { "USD", 202512, 135.0 },
+    { "INR", 201501, 100.0 }, { "INR", 202512, 190.0 },
+    { "EUR", 201501, 100.0 }, { "EUR", 202512, 120.0 },
+};
+
 /* Latest reported CPI index at or before `year`, mirroring the app's floorKey snap.
- * This is what makes the `9999` latest-year sentinel in convert_real() work. */
+ * This is what makes the `9999` latest-year sentinel in convert_fx() work. */
 static double cpi_index_at(const char *ccy, int year) {
     double idx = -1.0;
     int best = -1;
@@ -449,6 +464,20 @@ static double cpi_index_at(const char *ccy, int year) {
         if (g_cpi_points[i].year <= year && g_cpi_points[i].year > best) {
             best = g_cpi_points[i].year;
             idx = g_cpi_points[i].index;
+        }
+    }
+    return idx;
+}
+
+/* Same snap, but over packed `YYYYMM` observations. */
+static double cpi_index_at_month(const char *ccy, int ym) {
+    double idx = -1.0;
+    int best = -1;
+    for (size_t i = 0; i < sizeof(g_cpi_months) / sizeof(g_cpi_months[0]); ++i) {
+        if (strcmp(g_cpi_months[i].ccy, ccy) != 0) continue;
+        if (g_cpi_months[i].ym <= ym && g_cpi_months[i].ym > best) {
+            best = g_cpi_months[i].ym;
+            idx = g_cpi_months[i].index;
         }
     }
     return idx;
@@ -468,10 +497,20 @@ bool host_cpi_ratio_cb(MemArena *mem, const SymTable *tab,
         mem_err(mem, "@cpi_ratio currency must be a string");
         return false;
     }
-    int y0 = (int)val_get_f64(mem, args[1]);
-    int y1 = (int)val_get_f64(mem, args[2]);
-    double i0 = cpi_index_at(ccy, y0);
-    double i1 = cpi_index_at(ccy, y1);
+    int p0 = (int)val_get_f64(mem, args[1]);
+    int p1 = (int)val_get_f64(mem, args[2]);
+    bool monthly = (p0 >= 10000) || (p1 >= 10000);
+    double i0, i1;
+    if (monthly) {
+        /* A 4-digit year endpoint means December, matching the app's normalizePeriod. */
+        if (p0 < 10000) p0 = p0 * 100 + 12;
+        if (p1 < 10000) p1 = p1 * 100 + 12;
+        i0 = cpi_index_at_month(ccy, p0);
+        i1 = cpi_index_at_month(ccy, p1);
+    } else {
+        i0 = cpi_index_at(ccy, p0);
+        i1 = cpi_index_at(ccy, p1);
+    }
     if (i0 <= 0.0 || i1 <= 0.0) {
         /* Sentinel: the host has no CPI data for this currency/year range. */
         *out_val = val_from_f64(mem, -1.0);
